@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LLM 智能体对话</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --panel: #ffffff;
+    --panel-2: #f1f3f6;
+    --line: #e4e7ec;
+    --text: #1f2328;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-soft: #e8effd;
+    --user-bg: #2563eb;
+    --user-text: #ffffff;
+    --ok: #15803d;
+    --warn: #b45309;
+    --err: #b91c1c;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 8px 24px rgba(15, 23, 42, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --panel: #1c1f24;
+      --panel-2: #23272e;
+      --line: #2e333b;
+      --text: #e6e8eb;
+      --muted: #9aa3ad;
+      --accent: #62a0ff;
+      --accent-soft: #1d2b45;
+      --user-bg: #2f6fdc;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --err: #f87171;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .3);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  code, pre, .mono { font-family: "Cascadia Code", Consolas, "SF Mono", Menlo, monospace; }
+
+  .app { display: grid; grid-template-columns: 268px 1fr; height: 100vh; }
+
+  /* ---------------- 侧栏 ---------------- */
+  .sidebar {
+    display: flex; flex-direction: column; gap: 18px;
+    padding: 20px 16px;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+  }
+  .brand { display: flex; gap: 10px; align-items: center; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 10px; flex: none;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), #7c3aed);
+    color: #fff; font-weight: 700; letter-spacing: .5px;
+  }
+  .brand h1 { font-size: 15px; margin: 0; }
+  .brand p { margin: 2px 0 0; font-size: 11px; color: var(--muted); }
+
+  .section-label {
+    font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--muted); margin: 0 0 8px;
+  }
+  .modes { display: flex; flex-direction: column; gap: 6px; }
+  .mode {
+    text-align: left; cursor: pointer; width: 100%;
+    padding: 9px 11px; border-radius: 10px;
+    border: 1px solid transparent; background: transparent; color: inherit;
+    font: inherit; transition: background .15s, border-color .15s;
+  }
+  .mode:hover { background: var(--panel-2); }
+  .mode.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .mode-name { display: block; font-weight: 600; font-size: 13px; }
+  .mode-desc { display: block; font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  .tool-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .tool-list li {
+    font-size: 12px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .tool-list b { color: var(--text); font-weight: 600; }
+
+  .sidebar footer { margin-top: auto; font-size: 11px; color: var(--muted); line-height: 1.5; }
+
+  /* ---------------- 主区 ---------------- */
+  .chat { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+  .chat-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 22px; border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--panel) 80%, transparent);
+    backdrop-filter: blur(8px);
+  }
+  .chat-head h2 { font-size: 14px; margin: 0; font-weight: 600; }
+  .chat-head .sub { font-size: 11px; color: var(--muted); margin-left: 8px; font-weight: 400; }
+  .ghost {
+    border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    padding: 5px 11px; border-radius: 8px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .ghost:hover { color: var(--text); border-color: var(--muted); }
+
+  .messages { flex: 1; overflow-y: auto; padding: 22px 22px 8px; scroll-behavior: smooth; }
+  .messages > * + * { margin-top: 16px; }
+
+  .empty { max-width: 640px; margin: 6vh auto 0; text-align: center; color: var(--muted); }
+  .empty h3 { color: var(--text); font-size: 17px; margin: 0 0 6px; }
+  .empty p { margin: 0 0 18px; font-size: 13px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .example {
+    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    padding: 7px 12px; border-radius: 999px; font: inherit; font-size: 12.5px;
+    cursor: pointer; text-align: left; max-width: 100%;
+  }
+  .example:hover { border-color: var(--accent); color: var(--accent); }
+
+  .msg { display: flex; gap: 10px; max-width: 860px; }
+  .msg.user { margin-left: auto; flex-direction: row-reverse; }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 8px; flex: none;
+    display: grid; place-items: center; font-size: 11px; font-weight: 700;
+  }
+  .msg.user .avatar { background: var(--user-bg); color: var(--user-text); }
+  .msg.assistant .avatar { background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+
+  .body { min-width: 0; flex: 1; }
+  .msg.user .body {
+    background: var(--user-bg); color: var(--user-text);
+    padding: 9px 13px; border-radius: 12px 12px 3px 12px; white-space: pre-wrap;
+    flex: 0 1 auto; max-width: 78%;
+  }
+
+  .steps { display: flex; flex-direction: column; gap: 8px; }
+  .steps:empty { display: none; }
+
+  .note { font-size: 12px; color: var(--muted); }
+  .card {
+    border: 1px solid var(--line); border-left: 3px solid var(--line);
+    background: var(--panel); border-radius: 10px; padding: 9px 12px;
+    box-shadow: var(--shadow);
+  }
+  .card-head {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11.5px; color: var(--muted); margin-bottom: 4px;
+  }
+  .card-body { font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+  .card-body code {
+    font-size: .92em; background: var(--panel-2); padding: 0 3px; border-radius: 4px;
+  }
+  .card-body.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .card.thought { border-left-color: #a78bfa; }
+  .card.action { border-left-color: var(--accent); }
+  .card.obs { border-left-color: #0d9488; }
+  .card.plan { border-left-color: #d97706; }
+  .card.step { border-left-color: #d97706; }
+  .card.code { border-left-color: #64748b; }
+  .card.reflect { border-left-color: #db2777; }
+  .card.error { border-left-color: var(--err); background: color-mix(in srgb, var(--err) 8%, var(--panel)); }
+
+  .card pre {
+    margin: 0; font-size: 12px; line-height: 1.55; overflow: auto;
+    white-space: pre; padding: 8px 10px; border-radius: 8px;
+    background: var(--panel-2); max-height: 300px;
+  }
+  .card ol { margin: 0; padding-left: 18px; font-size: 13px; }
+  .card ol li + li { margin-top: 3px; }
+
+  .tool-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; padding: 2px 8px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent); font-weight: 600;
+  }
+  .verdict {
+    font-size: 11px; padding: 1px 7px; border-radius: 999px; font-weight: 600;
+    border: 1px solid currentColor;
+  }
+  .verdict.need { color: var(--warn); }
+  .verdict.done { color: var(--ok); }
+
+  .toggle {
+    border: none; background: none; color: var(--accent); font: inherit;
+    font-size: 11.5px; cursor: pointer; padding: 2px 0; margin-top: 4px;
+  }
+
+  .answer {
+    margin-top: 10px; padding: 12px 14px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--line);
+    box-shadow: var(--shadow); font-size: 13.5px; white-space: pre-wrap; word-break: break-word;
+  }
+  .answer:empty { display: none; }
+  .answer pre {
+    margin: 0; font-size: 12px; line-height: 1.55; overflow: auto;
+    white-space: pre; padding: 10px; border-radius: 8px;
+    background: var(--panel-2); max-height: 460px;
+  }
+
+  .running { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    animation: pulse 1.1s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { opacity: .25; transform: scale(.85); } 50% { opacity: 1; transform: scale(1); } }
+
+  /* ---------------- 输入区 ---------------- */
+  .composer-wrap { padding: 10px 22px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+  .composer {
+    display: flex; align-items: flex-end; gap: 10px; max-width: 860px; margin: 0 auto;
+    border: 1px solid var(--line); border-radius: 14px; background: var(--bg);
+    padding: 8px 8px 8px 14px;
+  }
+  .composer:focus-within { border-color: var(--accent); }
+  #input {
+    flex: 1; border: none; background: transparent; color: var(--text);
+    font: inherit; resize: none; outline: none; max-height: 160px; line-height: 1.55; padding: 4px 0;
+  }
+  #send {
+    flex: none; border: none; border-radius: 10px; cursor: pointer;
+    background: var(--accent); color: #fff; font: inherit; font-weight: 600;
+    padding: 8px 16px; font-size: 13px;
+  }
+  #send:disabled { opacity: .5; cursor: not-allowed; }
+  #send.stop { background: var(--err); }
+  .hint { max-width: 860px; margin: 6px auto 0; font-size: 11px; color: var(--muted); }
+
+  @media (max-width: 820px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .mobile-modes {
+      display: flex; gap: 6px; padding: 10px 14px 0; overflow-x: auto;
+    }
+    .mobile-modes button {
+      flex: none; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+      font: inherit; font-size: 12px; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    }
+    .mobile-modes button.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    .messages { padding: 14px 14px 8px; }
+    .chat-head { padding: 10px 14px; }
+    .composer-wrap { padding: 8px 14px 12px; }
+  }
+  @media (min-width: 821px) { .mobile-modes { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">A</div>
+      <div>
+        <h1>智能体对话</h1>
+        <p>ReAct · Plan-and-Solve · Reflection</p>
+      </div>
+    </div>
+
+    <div>
+      <p class="section-label">范式</p>
+      <nav class="modes" id="modes"></nav>
+    </div>
+
+    <div>
+      <p class="section-label">可用工具</p>
+      <ul class="tool-list" id="tool-list"></ul>
+    </div>
+
+    <footer>
+      模型：DeepSeek · 工具：Tavily / wttr.in / 本地计算器<br />
+      每一步的思考与工具调用都会实时显示在对话里
+    </footer>
+  </aside>
+
+  <main class="chat">
+    <div class="mobile-modes" id="mobile-modes"></div>
+    <header class="chat-head">
+      <div>
+        <h2 id="chat-title">ReAct</h2><span class="sub" id="chat-sub"></span>
+      </div>
+      <button class="ghost" id="clear">清空对话</button>
+    </header>
+
+    <div class="messages" id="messages">
+      <div class="empty" id="empty">
+        <h3>想让我做点什么？</h3>
+        <p id="empty-tip"></p>
+        <div class="examples" id="examples"></div>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <form class="composer" id="composer">
+        <textarea id="input" rows="1" placeholder="输入你的问题……"></textarea>
+        <button id="send" type="submit">发送</button>
+      </form>
+      <div class="hint">Enter 发送 · Shift + Enter 换行 · 运行中可以点「停止」中断</div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const MODES = {
+    react: {
+      title: "ReAct",
+      sub: "思考 → 行动 → 观察",
+      tip: "会自主决定调用哪个工具，边查边想，适合需要实时信息的任务。",
+      placeholder: "例如：成都今天适合去哪儿玩？先查天气再推荐。",
+      examples: [
+        "成都现在天气怎么样？根据天气推荐两个景点",
+        "算一下 (123+456)*789/12 是多少",
+        "帮我查一下电子科技大学的办学层次和优势学科"
+      ]
+    },
+    plan: {
+      title: "Plan-and-Solve",
+      sub: "先规划 → 再执行",
+      tip: "先把问题拆成分步计划，再逐步求解，适合多步推理题。",
+      placeholder: "例如：一个水果店周一卖了 15 个苹果……三天一共卖了多少？",
+      examples: [
+        "一个水果店周一卖了 15 个苹果，周二是周一的两倍，周三比周二少 5 个，三天共卖多少？",
+        "一件商品原价 240 元，先打八折再减 30 元，最后再打九折，实际支付多少？",
+        "某班男生 22 人、女生 18 人，男生平均分 78、女生平均分 84，全班平均分是多少？"
+      ]
+    },
+    reflect: {
+      title: "Reflection",
+      sub: "执行 → 反思 → 优化",
+      tip: "生成初稿后由「评审员」挑毛病再改，适合要质量的代码/方案。",
+      placeholder: "例如：写一个函数找出 1 到 n 之间所有的素数",
+      examples: [
+        "编写一个 Python 函数，找出 1 到 n 之间所有的素数",
+        "编写一个函数，判断一个字符串是不是回文（忽略大小写和标点）",
+        "编写一个函数，把嵌套的字典拍平成一层的键值对"
+      ]
+    }
+  };
+
+  const state = { mode: "react", running: false, controller: null };
+  const $ = (id) => document.getElementById(id);
+  const messages = $("messages");
+
+  /* ---------------- 初始化 ---------------- */
+  function buildModeButtons() {
+    const nav = $("modes");
+    const mobile = $("mobile-modes");
+    Object.entries(MODES).forEach(([key, cfg]) => {
+      const btn = document.createElement("button");
+      btn.className = "mode" + (key === state.mode ? " active" : "");
+      btn.dataset.mode = key;
+      btn.innerHTML = '<span class="mode-name"></span><span class="mode-desc"></span>';
+      btn.querySelector(".mode-name").textContent = cfg.title;
+      btn.querySelector(".mode-desc").textContent = cfg.sub;
+      btn.onclick = () => switchMode(key);
+      nav.appendChild(btn);
+
+      const mbtn = document.createElement("button");
+      mbtn.dataset.mode = key;
+      mbtn.textContent = cfg.title;
+      mbtn.onclick = () => switchMode(key);
+      mobile.appendChild(mbtn);
+    });
+  }
+
+  function switchMode(mode) {
+    if (state.running) return;
+    state.mode = mode;
+    document.querySelectorAll("[data-mode]").forEach((el) => {
+      el.classList.toggle("active", el.dataset.mode === mode);
+    });
+    const cfg = MODES[mode];
+    $("chat-title").textContent = cfg.title;
+    $("chat-sub").textContent = cfg.sub;
+    $("input").placeholder = cfg.placeholder;
+    $("empty-tip").textContent = cfg.tip;
+    renderExamples();
+  }
+
+  function renderExamples() {
+    const box = $("examples");
+    box.innerHTML = "";
+    MODES[state.mode].examples.forEach((text) => {
+      const btn = document.createElement("button");
+      btn.className = "example";
+      btn.textContent = text;
+      btn.onclick = () => {
+        $("input").value = text;
+        autoGrow();
+        send();
+      };
+      box.appendChild(btn);
+    });
+  }
+
+  async function loadTools() {
+    try {
+      const res = await fetch("/api/tools");
+      const data = await res.json();
+      const list = $("tool-list");
+      list.innerHTML = "";
+      data.tools.forEach((tool) => {
+        const li = document.createElement("li");
+        const b = document.createElement("b");
+        b.textContent = tool.name;
+        li.appendChild(b);
+        li.appendChild(document.createTextNode(" · " + tool.summary));
+        list.appendChild(li);
+      });
+    } catch (err) {
+      $("tool-list").innerHTML = '<li>工具列表加载失败</li>';
+    }
+  }
+
+  /* ---------------- DOM 小工具 ---------------- */
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function card(kind, label) {
+    const box = el("div", "card " + kind);
+    const head = el("div", "card-head");
+    head.appendChild(el("span", "", label));
+    box.appendChild(head);
+    const body = el("div", "card-body");
+    box.appendChild(body);
+    return { box, head, body };
+  }
+
+  function clampedCard(body, text, limit) {
+    richText(body, text);
+    if ((text || "").length <= limit) return;
+    body.classList.add("clamp");
+    const btn = el("button", "toggle", "展开全文");
+    btn.onclick = () => {
+      const clamped = body.classList.toggle("clamp");
+      btn.textContent = clamped ? "展开全文" : "收起";
+    };
+    body.parentElement.appendChild(btn);
+  }
+
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  // 模型输出常见 **加粗** 和 `行内代码`，转义后再做这两样，别的一律当纯文本
+  function richText(node, text) {
+    node.innerHTML = escapeHtml(text || "")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  }
+
+  function codeBlock(text) {
+    const pre = document.createElement("pre");
+    const code = document.createElement("code");
+    code.textContent = text.replace(/^```[a-z]*\s*/i, "").replace(/```\s*$/, "").trim();
+    pre.appendChild(code);
+    return pre;
+  }
+
+  function verdictChip(text) {
+    const match = /结论\s*[:：]\s*(无需改进|需要改进|无需优化|需要优化)/.exec(text || "");
+    if (!match) return null;
+    const chip = el("span", "verdict " + (match[1].includes("无需") ? "done" : "need"), match[1]);
+    return chip;
+  }
+
+  function cleanStatus(text) {
+    return (text || "")
+      .split("\n")
+      .map((s) => s.replace(/^[-—>·\s]+|[-—>·\s]+$/g, "").trim())
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  /* ---------------- 发送 ---------------- */
+  function autoGrow() {
+    const ta = $("input");
+    ta.style.height = "auto";
+    ta.style.height = Math.min(ta.scrollHeight, 160) + "px";
+  }
+
+  function scrollToBottom() {
+    const near = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 220;
+    if (near) messages.scrollTop = messages.scrollHeight;
+  }
+
+  function addUserMessage(text) {
+    const wrap = el("div", "msg user");
+    wrap.appendChild(el("div", "avatar", "我"));
+    wrap.appendChild(el("div", "body", text));
+    messages.appendChild(wrap);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function addAssistantMessage() {
+    const wrap = el("div", "msg assistant");
+    wrap.appendChild(el("div", "avatar", "AI"));
+    const body = el("div", "body");
+    const steps = el("div", "steps");
+    const answer = el("div", "answer");
+    const running = el("div", "running");
+    running.appendChild(el("span", "dot"));
+    running.appendChild(el("span", "", "运行中……"));
+    body.appendChild(steps);
+    body.appendChild(running);
+    body.appendChild(answer);
+    wrap.appendChild(body);
+    messages.appendChild(wrap);
+    messages.scrollTop = messages.scrollHeight;
+    return { wrap, steps, answer, running };
+  }
+
+  function handleEvent(target, event) {
+    const { steps, answer } = target;
+
+    switch (event.type) {
+      case "status": {
+        const text = cleanStatus(event.text);
+        if (text && text.length > 1) steps.appendChild(el("div", "note", text));
+        break;
+      }
+      case "thought": {
+        const c = card("thought", "💭 思考");
+        richText(c.body, event.text);
+        steps.appendChild(c.box);
+        break;
+      }
+      case "action": {
+        const c = card("action", "🔧 调用工具");
+        const pill = el("span", "tool-pill", event.tool);
+        c.head.appendChild(pill);
+        clampedCard(c.body, String(event.input || ""), 160);
+        steps.appendChild(c.box);
+        break;
+      }
+      case "observation": {
+        const c = card("obs", "👀 观察结果");
+        clampedCard(c.body, String(event.text || ""), 260);
+        steps.appendChild(c.box);
+        break;
+      }
+      case "plan": {
+        const c = card("plan", "🗺 执行计划");
+        const ol = document.createElement("ol");
+        (event.steps || []).forEach((s) => ol.appendChild(el("li", "", s)));
+        c.box.appendChild(ol);
+        c.body.remove();
+        steps.appendChild(c.box);
+        break;
+      }
+      case "step_result": {
+        const c = card("step", `✅ 步骤 ${event.index}/${event.total}`);
+        richText(c.body, String(event.result || ""));
+        steps.appendChild(c.box);
+        break;
+      }
+      case "execution": {
+        const c = card("code", `📄 第 ${event.index} 版代码`);
+        c.box.appendChild(codeBlock(String(event.code || "")));
+        steps.appendChild(c.box);
+        break;
+      }
+      case "reflection": {
+        const c = card("reflect", "🔍 评审意见");
+        const chip = verdictChip(event.text);
+        if (chip) c.head.appendChild(chip);
+        clampedCard(c.body, String(event.text || ""), 220);
+        steps.appendChild(c.box);
+        break;
+      }
+      case "answer": {
+        answer.innerHTML = "";
+        if (state.mode === "reflect") {
+          answer.appendChild(codeBlock(String(event.text || "")));
+        } else {
+          richText(answer, String(event.text || ""));
+        }
+        break;
+      }
+      case "error": {
+        const c = card("error", "❌ 出错了");
+        c.body.textContent = String(event.text || "未知错误");
+        steps.appendChild(c.box);
+        break;
+      }
+      default:
+        break;
+    }
+    scrollToBottom();
+  }
+
+  async function send() {
+    const input = $("input");
+    const text = input.value.trim();
+    if (!text || state.running) return;
+
+    if ($("empty")) $("empty").remove();
+
+    addUserMessage(text);
+    input.value = "";
+    autoGrow();
+
+    const target = addAssistantMessage();
+    state.running = true;
+    state.controller = new AbortController();
+    const sendBtn = $("send");
+    sendBtn.textContent = "停止";
+    sendBtn.classList.add("stop");
+    sendBtn.disabled = false;
+
+    try {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text, mode: state.mode, max_steps: 5 }),
+        signal: state.controller.signal
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop();
+        for (const part of parts) {
+          const line = part.trim();
+          if (!line.startsWith("data:")) continue;
+          let event;
+          try {
+            event = JSON.parse(line.slice(5).trim());
+          } catch (err) {
+            continue;
+          }
+          handleEvent(target, event);
+        }
+      }
+    } catch (err) {
+      if (err.name === "AbortError") {
+        target.steps.appendChild(el("div", "note", "已手动中断"));
+      } else {
+        const c = card("error", "❌ 请求失败");
+        c.body.textContent = String(err.message || err);
+        target.steps.appendChild(c.box);
+      }
+    } finally {
+      target.running.remove();
+      state.running = false;
+      state.controller = null;
+      sendBtn.textContent = "发送";
+      sendBtn.classList.remove("stop");
+      sendBtn.disabled = false;
+      scrollToBottom();
+    }
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  $("composer").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (state.running && state.controller) {
+      state.controller.abort();
+      return;
+    }
+    send();
+  });
+
+  $("input").addEventListener("input", autoGrow);
+  $("input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      send();
+    }
+  });
+
+  $("clear").addEventListener("click", () => {
+    if (state.running) return;
+    messages.innerHTML = "";
+    const empty = el("div", "empty");
+    empty.id = "empty";
+    empty.innerHTML = "<h3>想让我做点什么？</h3><p id=\"empty-tip\"></p><div class=\"examples\" id=\"examples\"></div>";
+    messages.appendChild(empty);
+    const cfg = MODES[state.mode];
+    $("empty-tip").textContent = cfg.tip;
+    renderExamples();
+  });
+
+  buildModeButtons();
+  switchMode(state.mode);
+  loadTools();
+})();
+</script>
+</body>
+</html>

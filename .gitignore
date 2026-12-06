@@ -1,0 +1,19 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+*.log
+ch4_raw.txt
+_backup/
+.vscode/
+
+# ---- 本目录下的其他练习脚本，不属于本项目 ----
+ELIZA.py
+group_anagrams_hash.py
+longest_consecutive.py
+python_basics_demo.py
+what_is_hash.py
+transformer
+transformer.py
+optimize.bat
+optimize_log.txt
